@@ -1,15 +1,20 @@
 #ifndef CC2500_H
 #define CC2500_H
 
-#include <driver/spi_master.h>
 #include <driver/gpio.h>
+#include <driver/spi_master.h>
+
+#define DEFAULT 0
+
 
 #define LOGIC_LOW 0
 #define LOGIC_HIGH 1
 
-#define CC2500_READ_FLAG 0x80
-#define CC2500_WRITE_FLAG 0x00
-#define CC2500_BURST_FLAG 0x40
+#define CC2500_READ_FLAG 0x80U
+#define CC2500_WRITE_FLAG 0x00U
+#define CC2500_BURST_FLAG 0x40U
+
+#define CC2500_PART_NUMBER 0x80U
 
 
 typedef struct {
@@ -24,13 +29,12 @@ typedef struct {
 
 typedef struct {
     spi_device_handle_t handle;
-    cc2500_bus_t *bus;
+    cc2500_bus_t* bus;
     int clock_speed_hz;
     gpio_num_t cs_pin;
     gpio_num_t gdo0_pin;
     gpio_num_t gdo2_pin;
 } cc2500_t;
-
 
 
 #endif // CC2500_H
