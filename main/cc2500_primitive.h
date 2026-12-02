@@ -1,11 +1,10 @@
-#ifndef CC2500_H
-#define CC2500_H
+#ifndef CC2500_PRIMITIVE_H
+#define CC2500_PRIMITIVE_H
 
 #include <driver/gpio.h>
 #include <driver/spi_master.h>
 
 #define DEFAULT 0
-
 
 #define LOGIC_LOW 0
 #define LOGIC_HIGH 1
@@ -36,5 +35,14 @@ typedef struct {
     gpio_num_t gdo2_pin;
 } cc2500_t;
 
+esp_err_t cs_low(const cc2500_t* dev);
 
-#endif // CC2500_H
+esp_err_t cs_high(const cc2500_t* dev);
+
+esp_err_t cc2500_wait_chip_rdyn(cc2500_t* dev, uint32_t timeout_us);
+
+esp_err_t spi_transfer(cc2500_t* dev, spi_transaction_t* transaction);
+
+
+
+#endif //CC2500_PRIMITIVE_H

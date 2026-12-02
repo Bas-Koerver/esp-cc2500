@@ -1,2 +1,2 @@
-idf_component_register(SRCS "CC2500.c"
-                    INCLUDE_DIRS ".")
+idf_component_register(SRCS "cc2500.c" "cc2500_primitive.c"
+                       INCLUDE_DIRS ".")
