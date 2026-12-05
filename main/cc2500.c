@@ -23,14 +23,14 @@
  * @param len Length of regs and values.
  * @return
  */
-esp_err_t cc2500_read_regs_single(cc2500_t* dev, const uint8_t* regs, uint8_t* status, uint8_t* values, size_t len) {
+esp_err_t cc2500_read_regs_single(cc2500_t* dev, const uint8_t* regs, uint8_t* status, uint8_t* values, const size_t len) {
     if (!dev || !dev->handle || !regs || !values || len == 0) {
         return ESP_ERR_INVALID_ARG;
     }
 
-    // 0x00 >= reg >= 0x2F: Only registers nothing below or above, like status registers.
+    // 0x00 >= reg > 0x2E and reg < 0x3E: Only registers nothing below or above, like status registers.
     for (size_t i = 0; i < len; ++i) {
-        if (regs[i] > 0x2F) {
+        if (regs[i] > CC2500_REG_TEST0 && regs[i] < CC2500_PATABLE_ADDR) {
             return ESP_ERR_INVALID_ARG;
         }
     }
@@ -89,10 +89,9 @@ esp_err_t cc2500_read_regs_single(cc2500_t* dev, const uint8_t* regs, uint8_t* s
  * @param len Amount of registers to access including the first register.
  * @return
  */
-esp_err_t cc2500_read_regs_burst(cc2500_t* dev, const uint8_t reg, uint8_t* status, uint8_t* values, size_t len) {
-    // 0x00 <= reg <= 0x2F: Only registers nothing below or above, like status
-    // registers.
-    if (!dev || !dev->handle || !values || len == 0 || reg + len > 0x2F) {
+esp_err_t cc2500_read_regs_burst(cc2500_t* dev, const uint8_t reg, uint8_t* status, uint8_t* values, const size_t len) {
+    // 0x00 >= reg > 0x2E and reg < 0x3E: Only registers nothing below or above, like status registers.
+    if (!dev || !dev->handle || !values || len == 0 || (reg + len > CC2500_REG_TEST0 && reg < CC2500_PATABLE_ADDR)) {
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -143,14 +142,14 @@ esp_err_t cc2500_read_regs_burst(cc2500_t* dev, const uint8_t reg, uint8_t* stat
  * @param len Length of regs and values.
  * @return
  */
-esp_err_t cc2500_write_regs_single(cc2500_t* dev, const uint8_t* regs, uint8_t* status, uint8_t* values, size_t len) {
+esp_err_t cc2500_write_regs_single(cc2500_t* dev, const uint8_t* regs, uint8_t* status, const uint8_t* values, const size_t len) {
     if (!dev || !dev->handle || !regs || !values || len == 0) {
         return ESP_ERR_INVALID_ARG;
     }
 
-    // 0x00 >= reg >= 0x2F: Only registers nothing below or above, like status registers.
+    // 0x00 >= reg > 0x2E and reg < 0x3E: Only registers nothing below or above, like status registers.
     for (size_t i = 0; i < len; ++i) {
-        if (regs[i] > 0x2F) {
+        if (regs[i] > CC2500_REG_TEST0 && regs[i] < CC2500_PATABLE_ADDR) {
             return ESP_ERR_INVALID_ARG;
         }
     }
@@ -199,10 +198,9 @@ esp_err_t cc2500_write_regs_single(cc2500_t* dev, const uint8_t* regs, uint8_t* 
 }
 
 
-esp_err_t cc2500_write_regs_burst(cc2500_t* dev, const uint8_t reg, uint8_t* status, uint8_t* values, size_t len) {
-    // 0x00 <= reg <= 0x2F: Only registers nothing below or above, like status
-    // registers.
-    if (!dev || !dev->handle || !values || len == 0 || reg + len > 0x2F) {
+esp_err_t cc2500_write_regs_burst(cc2500_t* dev, const uint8_t reg, uint8_t* status, const uint8_t* values, size_t len) {
+    // 0x00 >= reg > 0x2E and reg < 0x3E: Only registers nothing below or above, like status registers.
+    if (!dev || !dev->handle || !values || len == 0 || (reg + len > CC2500_REG_TEST0 && reg < CC2500_PATABLE_ADDR)) {
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -298,7 +296,7 @@ esp_err_t cc2500_send_strobe(cc2500_t* dev, uint8_t strobe, uint8_t* status) {
     }
 
     uint8_t tx[1] = {strobe | CC2500_WRITE_FLAG};
-    uint8_t rx[1] = {0x00};
+    uint8_t rx[1] = {};
 
     spi_transaction_t transaction = {
         .length = 8,
@@ -319,187 +317,40 @@ esp_err_t cc2500_send_strobe(cc2500_t* dev, uint8_t strobe, uint8_t* status) {
 }
 
 
-esp_err_t cc2500_read_patable_single(cc2500_t* dev, uint8_t* status, uint8_t* values, size_t len) {
-    if (!dev || !dev->handle || !values || len == 0) {
-        return ESP_ERR_INVALID_ARG;
-    }
+esp_err_t cc2500_read_patable_single(cc2500_t* dev, uint8_t* status, uint8_t* values, const size_t len) {
+    uint8_t regs[len];
 
-    // Datasheet table 16 for single read/write the setup data needs to stay low
-    // for at least 55 ns. With a clock speed larger than 9 MHz, the time would be
-    // less than 55 ns, which could cause errors.
-    if (dev->clock_speed_hz > 9000000) {
-        return ESP_ERR_INVALID_ARG;
-    }
+    memset(regs, CC2500_PATABLE_ADDR, sizeof(regs));
 
-    const uint8_t byte_count = len << 1U;
+    const esp_err_t ret = cc2500_read_regs_single(dev, regs, status, values, len);
 
-    uint8_t tx[byte_count];
-    uint8_t rx[byte_count];
-
-    memset(tx, 0x00, sizeof(tx));
-    memset(rx, 0x00, sizeof(rx));
-
-    // set every other index to the PATABLE address with read flag, to facilitate non burst access to the PATABLE.
-    for (size_t i = 0; i < byte_count; i += 2) {
-        tx[i] = CC2500_PATABLE_ADDR | CC2500_READ_FLAG;
-    }
-
-    spi_transaction_t transaction = {
-        .length = byte_count * 8U,
-        .tx_buffer = tx,
-        .rx_buffer = rx,
-    };
-
-    const esp_err_t ret = spi_transfer(dev, &transaction);
-    if (ret != ESP_OK) {
-        return ret;
-    }
-
-    if (status) {
-        *status = rx[0];
-    }
-
-    for (size_t i = 0; i < len; ++i) {
-        values[i] = rx[(i << 1U) + 1U];
-    }
-
-    return ESP_OK;
+    return ret;
 }
 
 
-esp_err_t cc2500_read_patable_burst(cc2500_t* dev, uint8_t* status, uint8_t* values, size_t len) {
-    if (!dev || !dev->handle || !values || len == 0) {
-        return ESP_ERR_INVALID_ARG;
-    }
+esp_err_t cc2500_read_patable_burst(cc2500_t* dev, uint8_t* status, uint8_t* values, const size_t len) {
+    const esp_err_t ret = cc2500_read_regs_burst(dev, CC2500_PATABLE_ADDR, status, values, len);
 
-    // Datasheet table 16 for burst read/write the setup data needs to stay low
-    // for at least 76 ns. With a clock speed larger than 6,5 MHz, the time would
-    // be less than 76 ns, which could cause errors.
-    if (dev->clock_speed_hz > 6500000) {
-        return ESP_ERR_INVALID_ARG;
-    }
-
-    uint8_t tx[len + 1U];
-    uint8_t rx[len + 1U];
-
-    memset(tx, 0x00, sizeof(tx));
-    memset(rx, 0x00, sizeof(rx));
-
-    tx[0] = CC2500_PATABLE_ADDR | CC2500_READ_FLAG | CC2500_BURST_FLAG;
-
-    spi_transaction_t transaction = {
-        .length = (len + 1U) * 8U,
-        .tx_buffer = tx,
-        .rx_buffer = rx,
-    };
-
-    const esp_err_t ret = spi_transfer(dev, &transaction);
-    if (ret != ESP_OK) {
-        return ret;
-    }
-
-    if (status) {
-        *status = rx[0];
-    }
-
-    for (size_t i = 0; i < len; ++i) {
-        values[i] = rx[i + 1U];
-    }
-
-    return ESP_OK;
+    return ret;
 }
 
 
-esp_err_t cc2500_write_patable_single(cc2500_t* dev, uint8_t* status, const uint8_t* values, size_t len) {
-    if (!dev || !dev->handle || !values || len == 0) {
-        return ESP_ERR_INVALID_ARG;
-    }
+esp_err_t cc2500_write_patable_single(cc2500_t* dev, uint8_t* status, const uint8_t* values, const size_t len) {
+    uint8_t regs[len];
 
-    // Datasheet table 16 for single read/write the setup data needs to stay low
-    // for at least 55 ns. With a clock speed larger than 9 MHz, the time would be
-    // less than 55 ns, which could cause errors.
-    if (dev->clock_speed_hz > 9000000) {
-        return ESP_ERR_INVALID_ARG;
-    }
+    memset(regs, CC2500_PATABLE_ADDR, sizeof(regs));
 
-    const uint8_t byte_count = len << 1U;
+    const esp_err_t ret = cc2500_write_regs_single(dev, regs, status, values, len);
 
-    uint8_t tx[byte_count];
-    uint8_t rx[byte_count];
-
-    memset(tx, 0x00, sizeof(tx));
-    memset(rx, 0x00, sizeof(rx));
-
-    // set every other index to the PATABLE address with read flag, to facilitate non burst access to the PATABLE.
-    for (size_t i = 0; i < byte_count; ++i) {
-        if (i % 2 == 0) {
-            tx[i] = CC2500_PATABLE_ADDR | CC2500_READ_FLAG;
-        } else {
-            tx[i] = values[i >> 1u];
-        }
-    }
-
-    spi_transaction_t transaction = {
-        .length = byte_count * 8U,
-        .tx_buffer = tx,
-        .rx_buffer = rx,
-    };
-
-    const esp_err_t ret = spi_transfer(dev, &transaction);
-    if (ret != ESP_OK) {
-        return ret;
-    }
-
-    if (status) {
-        *status = rx[1];
-    }
-
-    return ESP_OK;
+    return ret;
 }
 
 
-esp_err_t cc2500_write_patable_burst(cc2500_t* dev, uint8_t* status, uint8_t* values, size_t len) {
-    if (!dev || !dev->handle || !values || len == 0) {
-        return ESP_ERR_INVALID_ARG;
-    }
+esp_err_t cc2500_write_patable_burst(cc2500_t* dev, uint8_t* status, const uint8_t* values, const size_t len) {
+    const esp_err_t ret = cc2500_write_regs_burst(dev, CC2500_PATABLE_ADDR, status, values, len);
 
-    // Datasheet table 16 for burst read/write the setup data needs to stay low
-    // for at least 76 ns. With a clock speed larger than 6,5 MHz, the time would
-    // be less than 76 ns, which could cause errors.
-    if (dev->clock_speed_hz > 6500000) {
-        return ESP_ERR_INVALID_ARG;
-    }
-
-    uint8_t tx[len + 1U];
-    uint8_t rx[len + 1U];
-
-    memset(tx, 0x00, sizeof(tx));
-    memset(rx, 0x00, sizeof(rx));
-
-    tx[0] = CC2500_PATABLE_ADDR | CC2500_WRITE_FLAG | CC2500_BURST_FLAG;
-
-    for (size_t i = 0; i < len; ++i) {
-        tx[i + 1U] = values[i];
-    }
-
-    spi_transaction_t transaction = {
-        .length = (len + 1U) * 8U,
-        .tx_buffer = tx,
-        .rx_buffer = rx,
-    };
-
-    const esp_err_t ret = spi_transfer(dev, &transaction);
-    if (ret != ESP_OK) {
-        return ret;
-    }
-
-    if (status) {
-        *status = rx[1];
-    }
-
-    return ESP_OK;
+    return ret;
 }
-
 
 // esp_err_t cc2500_read_fifo(cc2500_t* dev, uint8_t* status, uint8_t* data, size_t len) {
 // }
@@ -709,7 +560,7 @@ void app_main(void) {
     // ESP_ERROR_CHECK(cc2500_read_reg(&dev1, CC2500_REG_PKTCTRL1, NULL, &value));
     // ESP_LOGI(TAG, "Packet Control 1: %d", value);
 
-    // ESP_ERROR_CHECK(cc2500_write_reg(&dev1, CC2500_REG_FSCTRL1, NULL, 0x09));
+    ESP_ERROR_CHECK(cc2500_write_reg(&dev1, CC2500_REG_FSCTRL1, NULL, 0x09));
     // ESP_ERROR_CHECK(cc2500_write_reg(&dev1, CC2500_REG_FREQ2, NULL, 0x5D));
     // ESP_ERROR_CHECK(cc2500_write_reg(&dev1, CC2500_REG_FREQ1, NULL, 0x93));
     // ESP_ERROR_CHECK(cc2500_write_reg(&dev1, CC2500_REG_FREQ0, NULL, 0xB1));
