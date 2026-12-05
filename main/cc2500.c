@@ -352,8 +352,40 @@ esp_err_t cc2500_write_patable_burst(cc2500_t* dev, uint8_t* status, const uint8
     return ret;
 }
 
-// esp_err_t cc2500_read_fifo(cc2500_t* dev, uint8_t* status, uint8_t* data, size_t len) {
-// }
+esp_err_t cc2500_read_fifo_single(cc2500_t* dev, uint8_t* status, uint8_t* values, const size_t len) {
+    uint8_t regs[len];
+
+    memset(regs, CC2500_FIFO_ADDR, sizeof(regs));
+
+    const esp_err_t ret = cc2500_read_regs_single(dev, regs, status, values, len);
+
+    return ret;
+}
+
+
+esp_err_t cc2500_read_fifo_burst(cc2500_t* dev, uint8_t* status, uint8_t* values, const size_t len) {
+    const esp_err_t ret = cc2500_read_regs_burst(dev, CC2500_FIFO_ADDR, status, values, len);
+
+    return ret;
+}
+
+
+esp_err_t cc2500_write_fifo_single(cc2500_t* dev, uint8_t* status, const uint8_t* values, const size_t len) {
+    uint8_t regs[len];
+
+    memset(regs, CC2500_FIFO_ADDR, sizeof(regs));
+
+    const esp_err_t ret = cc2500_write_regs_single(dev, regs, status, values, len);
+
+    return ret;
+}
+
+
+esp_err_t cc2500_write_fifo_burst(cc2500_t* dev, uint8_t* status, const uint8_t* values, const size_t len) {
+    const esp_err_t ret = cc2500_write_regs_burst(dev, CC2500_FIFO_ADDR, status, values, len);
+
+    return ret;
+}
 
 
 esp_err_t cc2500_reset(cc2500_t* dev) {
