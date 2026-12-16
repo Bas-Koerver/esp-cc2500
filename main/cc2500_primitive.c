@@ -9,7 +9,8 @@
  *  Primitive/low-level functions
  */
 
-esp_err_t cs_low(const cc2500_t* dev) {
+esp_err_t cs_low(const cc2500_t *dev)
+{
     const esp_err_t ret = gpio_set_level(dev->cs_pin, LOGIC_LOW);
     if (ret != ESP_OK) {
         return ret;
@@ -19,7 +20,8 @@ esp_err_t cs_low(const cc2500_t* dev) {
 }
 
 
-esp_err_t cs_high(const cc2500_t* dev) {
+esp_err_t cs_high(const cc2500_t *dev)
+{
     esp_err_t ret = gpio_set_level(dev->cs_pin, LOGIC_HIGH);
     if (ret != ESP_OK) {
         return ret;
@@ -29,7 +31,8 @@ esp_err_t cs_high(const cc2500_t* dev) {
 }
 
 
-esp_err_t cc2500_wait_chip_rdyn(cc2500_t* dev, uint32_t timeout_us) {
+esp_err_t cc2500_wait_chip_rdyn(cc2500_t *dev, uint32_t timeout_us)
+{
     if (!dev || !dev->bus) {
         return ESP_ERR_INVALID_ARG;
     }
@@ -60,7 +63,8 @@ esp_err_t cc2500_wait_chip_rdyn(cc2500_t* dev, uint32_t timeout_us) {
 }
 
 
-esp_err_t spi_transfer(cc2500_t* dev, spi_transaction_t* transaction) {
+esp_err_t spi_transfer(cc2500_t *dev, spi_transaction_t *transaction)
+{
     esp_err_t ret = cs_low(dev);
     if (ret != ESP_OK) {
         return ret;

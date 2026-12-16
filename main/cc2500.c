@@ -1,29 +1,29 @@
 #include "cc2500.h"
 
 #include "cc2500_primitive.h"
+#include "cc2500_reg.h"
+#include "cc2500_strobe.h"
 
 #include <esp_log.h>
 #include <esp_timer.h>
 #include <stdio.h>
 #include <freertos/FreeRTOS.h>
-#include <freertos/task.h>
-
-#include "cc2500_reg.h"
-#include "cc2500_strobe.h"
 
 #define TAG "CC2500"
-
 
 /** Read one or more registers with single access, registers do not have to be in order.
  *
  * @param dev An intisalised CC2500 devices.
  * @param regs Array of want to read registers.
  * @param status [optional] Variable to return singular status byte
- * @param values Empty array same length as regs array, this will contain the value of the requested registers in the same order.
+ * @param values Empty array same length as regs array, this will contain the value of the requested registers in
+ * the same order.
  * @param len Length of regs and values.
  * @return
  */
-esp_err_t cc2500_read_regs_single(cc2500_t* dev, const uint8_t* regs, uint8_t* status, uint8_t* values, const size_t len) {
+esp_err_t cc2500_read_regs_single(
+        cc2500_t *dev, const uint8_t *regs, uint8_t *status, uint8_t *values, const size_t len)
+{
     if (!dev || !dev->handle || !regs || !values || len == 0) {
         return ESP_ERR_INVALID_ARG;
     }
@@ -35,15 +35,14 @@ esp_err_t cc2500_read_regs_single(cc2500_t* dev, const uint8_t* regs, uint8_t* s
         }
     }
 
-    // Datasheet table 16 for single read/write access the setup data needs to stay low
-    // for at least 55 ns. With a clock speed larger than 9 MHz, the time would be
-    // less than 55 ns, which could cause errors.
+    // Datasheet table 16 for single read/write access the setup data needs to stay low for at least 55 ns.
+    // With a clock speed larger than 9 MHz, the time would be less than 55 ns, which could cause errors.
     if (dev->clock_speed_hz > 9000000) {
         return ESP_ERR_INVALID_ARG;
     }
 
-    // Amount of bytes is length times two, since with single access every register needs to be parsed before the value
-    // is returned.
+    // Amount of bytes is length times two, since with single access every register needs to be parsed before the
+    // value is returned.
     const uint8_t byte_count = len << 1U;
 
     uint8_t tx[byte_count];
@@ -57,11 +56,9 @@ esp_err_t cc2500_read_regs_single(cc2500_t* dev, const uint8_t* regs, uint8_t* s
         tx[i] = regs[i / 2] | CC2500_READ_FLAG;
     }
 
-    spi_transaction_t transaction = {
-        .length = byte_count * 8U,
-        .tx_buffer = tx,
-        .rx_buffer = rx,
-    };
+    spi_transaction_t transaction = {.length = byte_count * 8U,
+                                     .tx_buffer = tx,
+                                     .rx_buffer = rx,};
 
     const esp_err_t ret = spi_transfer(dev, &transaction);
     if (ret != ESP_OK) {
@@ -79,25 +76,27 @@ esp_err_t cc2500_read_regs_single(cc2500_t* dev, const uint8_t* regs, uint8_t* s
     return ESP_OK;
 }
 
-
 /** read one or more registers with burst access.
  *
  * @param dev An intisalised CC2500 devices.
  * @param reg First array that needs to be accessed.
  * @param status [optional] Variable to return singular status byte
- * @param values Empty array same length as regs array, this will contain the value of the requested registers in the same order.
+ * @param values Empty array same length as regs array, this will contain the value of the requested registers in
+ * the same order.
  * @param len Amount of registers to access including the first register.
  * @return
  */
-esp_err_t cc2500_read_regs_burst(cc2500_t* dev, const uint8_t reg, uint8_t* status, uint8_t* values, const size_t len) {
-    // 0x00 >= reg > 0x2E and reg < 0x3E: Only registers nothing below or above, like status registers.
+esp_err_t cc2500_read_regs_burst(cc2500_t *dev, const uint8_t reg, uint8_t *status, uint8_t *values, const size_t len)
+{
+    // 0x00 >= reg > 0x2E and reg < 0x3E: Only registers nothing below or above,
+    // like status registers.
     if (!dev || !dev->handle || !values || len == 0 || (reg + len > CC2500_REG_TEST0 && reg < CC2500_PATABLE_ADDR)) {
         return ESP_ERR_INVALID_ARG;
     }
 
     // Datasheet table 16 for burst read/write the setup data needs to stay low
-    // for at least 76 ns. With a clock speed larger than 6,5 MHz, the time would
-    // be less than 76 ns, which could cause errors.
+    // for at least 76 ns. With a clock speed larger than 6,5 MHz, the time would be less than 76 ns,
+    // which could cause errors.
     if (dev->clock_speed_hz > 6500000) {
         return ESP_ERR_INVALID_ARG;
     }
@@ -110,11 +109,9 @@ esp_err_t cc2500_read_regs_burst(cc2500_t* dev, const uint8_t reg, uint8_t* stat
 
     tx[0] = reg | CC2500_READ_FLAG | CC2500_BURST_FLAG;
 
-    spi_transaction_t transaction = {
-        .length = (len + 1U) * 8U,
-        .tx_buffer = tx,
-        .rx_buffer = rx,
-    };
+    spi_transaction_t transaction = {.length = (len + 1U) * 8U,
+                                     .tx_buffer = tx,
+                                     .rx_buffer = rx,};
 
     const esp_err_t ret = spi_transfer(dev, &transaction);
     if (ret != ESP_OK) {
@@ -132,7 +129,6 @@ esp_err_t cc2500_read_regs_burst(cc2500_t* dev, const uint8_t reg, uint8_t* stat
     return ESP_OK;
 }
 
-
 /** Write one or more registers with single access, registers do not have to be in order.
  *
  * @param dev An intisalised CC2500 devices.
@@ -142,7 +138,9 @@ esp_err_t cc2500_read_regs_burst(cc2500_t* dev, const uint8_t reg, uint8_t* stat
  * @param len Length of regs and values.
  * @return
  */
-esp_err_t cc2500_write_regs_single(cc2500_t* dev, const uint8_t* regs, uint8_t* status, const uint8_t* values, const size_t len) {
+esp_err_t cc2500_write_regs_single(
+        cc2500_t *dev, const uint8_t *regs, uint8_t *status, const uint8_t *values, const size_t len)
+{
     if (!dev || !dev->handle || !regs || !values || len == 0) {
         return ESP_ERR_INVALID_ARG;
     }
@@ -155,14 +153,14 @@ esp_err_t cc2500_write_regs_single(cc2500_t* dev, const uint8_t* regs, uint8_t* 
     }
 
     // Datasheet table 16 for single read/write the setup data needs to stay low
-    // for at least 55 ns. With a clock speed larger than 9 MHz, the time would be
-    // less than 55 ns, which could cause errors.
+    // for at least 55 ns. With a clock speed larger than 9 MHz, the time would be less than 55 ns,
+    // which could cause errors.
     if (dev->clock_speed_hz > 9000000) {
         return ESP_ERR_INVALID_ARG;
     }
 
-    // Amount of bytes is length times two, since with single access every register needs to be parsed before the value
-    // can be written.
+    // Amount of bytes is length times two, since with single access every register needs to be parsed before the
+    // value can be written.
     const uint8_t byte_count = len << 1U;
 
     uint8_t tx[byte_count];
@@ -179,11 +177,9 @@ esp_err_t cc2500_write_regs_single(cc2500_t* dev, const uint8_t* regs, uint8_t* 
         }
     }
 
-    spi_transaction_t transaction = {
-        .length = byte_count * 8,
-        .tx_buffer = tx,
-        .rx_buffer = rx,
-    };
+    spi_transaction_t transaction = {.length = byte_count * 8,
+                                     .tx_buffer = tx,
+                                     .rx_buffer = rx,};
 
     const esp_err_t ret = spi_transfer(dev, &transaction);
     if (ret != ESP_OK) {
@@ -197,16 +193,17 @@ esp_err_t cc2500_write_regs_single(cc2500_t* dev, const uint8_t* regs, uint8_t* 
     return ESP_OK;
 }
 
-
-esp_err_t cc2500_write_regs_burst(cc2500_t* dev, const uint8_t reg, uint8_t* status, const uint8_t* values, size_t len) {
-    // 0x00 >= reg > 0x2E and reg < 0x3E: Only registers nothing below or above, like status registers.
+esp_err_t cc2500_write_regs_burst(cc2500_t *dev, const uint8_t reg, uint8_t *status, const uint8_t *values, size_t len)
+{
+    // 0x00 >= reg > 0x2E and reg < 0x3E: Only registers nothing below or above,
+    // like status registers.
     if (!dev || !dev->handle || !values || len == 0 || (reg + len > CC2500_REG_TEST0 && reg < CC2500_PATABLE_ADDR)) {
         return ESP_ERR_INVALID_ARG;
     }
 
     // Datasheet table 16 for burst read/write the setup data needs to stay low
-    // for at least 76 ns. With a clock speed larger than 6,5 MHz, the time would
-    // be less than 76 ns, which could cause errors.
+    // for at least 76 ns. With a clock speed larger than 6,5 MHz, the time would be less than 76 ns,
+    // which could cause errors.
     if (dev->clock_speed_hz > 6500000) {
         return ESP_ERR_INVALID_ARG;
     }
@@ -223,11 +220,9 @@ esp_err_t cc2500_write_regs_burst(cc2500_t* dev, const uint8_t reg, uint8_t* sta
         tx[i + 1U] = values[i];
     }
 
-    spi_transaction_t transaction = {
-        .length = (len + 1U) * 8U,
-        .tx_buffer = tx,
-        .rx_buffer = rx,
-    };
+    spi_transaction_t transaction = {.length = (len + 1U) * 8U,
+                                     .tx_buffer = tx,
+                                     .rx_buffer = rx,};
 
     const esp_err_t ret = spi_transfer(dev, &transaction);
     if (ret != ESP_OK) {
@@ -241,30 +236,28 @@ esp_err_t cc2500_write_regs_burst(cc2500_t* dev, const uint8_t reg, uint8_t* sta
     return ESP_OK;
 }
 
-
-esp_err_t cc2500_read_status_reg(cc2500_t* dev, uint8_t s_reg, uint8_t* status, uint8_t* value) {
+esp_err_t cc2500_read_status_reg(cc2500_t *dev, uint8_t s_reg, uint8_t *status, uint8_t *value)
+{
     // 0x30 >= reg >= 0x3D: Only registers nothing below or above, like status
     // registers.
-    if (!dev || !dev->handle || !value || s_reg < 0x30 ||
-        s_reg > 0x3D) {
+    if (!dev || !dev->handle || !value || s_reg < 0x30 || s_reg > 0x3D) {
         return ESP_ERR_INVALID_ARG;
     }
 
     // Datasheet table 16 for single read/write the setup data needs to stay low
-    // for at least 55 ns. With a clock speed larger than 9 MHz, the time would be
-    // less than 55 ns, which could cause errors.
+    // for at least 55 ns. With a clock speed larger than 9 MHz, the time would be less than 55 ns,
+    // which could cause errors.
     if (dev->clock_speed_hz > 9000000) {
         return ESP_ERR_INVALID_ARG;
     }
 
-    uint8_t tx[2] = {s_reg | CC2500_READ_FLAG | CC2500_BURST_FLAG, 0x00};
+    uint8_t tx[2] = {s_reg | CC2500_READ_FLAG | CC2500_BURST_FLAG,
+                     0x00};
     uint8_t rx[2] = {0x00};
 
-    spi_transaction_t transaction = {
-        .length = 16,
-        .tx_buffer = tx,
-        .rx_buffer = rx,
-    };
+    spi_transaction_t transaction = {.length = 16,
+                                     .tx_buffer = tx,
+                                     .rx_buffer = rx,};
 
     const esp_err_t ret = spi_transfer(dev, &transaction);
     if (ret != ESP_OK) {
@@ -280,8 +273,8 @@ esp_err_t cc2500_read_status_reg(cc2500_t* dev, uint8_t s_reg, uint8_t* status, 
     return ESP_OK;
 }
 
-
-esp_err_t cc2500_send_strobe(cc2500_t* dev, uint8_t strobe, uint8_t* status) {
+esp_err_t cc2500_send_strobe(cc2500_t *dev, uint8_t strobe, uint8_t *status)
+{
     // 0x30 <= reg <= 0x3D: Only registers nothing below or above, like status
     // registers.
     if (!dev || !dev->handle || strobe < 0x30 || strobe > 0x3D) {
@@ -289,8 +282,8 @@ esp_err_t cc2500_send_strobe(cc2500_t* dev, uint8_t strobe, uint8_t* status) {
     }
 
     // Datasheet table 16 for single read/write the setup data needs to stay low
-    // for at least 55 ns. With a clock speed larger than 9 MHz, the time would be
-    // less than 55 ns, which could cause errors.
+    // for at least 55 ns. With a clock speed larger than 9 MHz, the time would be less than 55 ns,
+    // which could cause errors.
     if (dev->clock_speed_hz > 9000000) {
         return ESP_ERR_INVALID_ARG;
     }
@@ -298,11 +291,9 @@ esp_err_t cc2500_send_strobe(cc2500_t* dev, uint8_t strobe, uint8_t* status) {
     uint8_t tx[1] = {strobe | CC2500_WRITE_FLAG};
     uint8_t rx[1] = {};
 
-    spi_transaction_t transaction = {
-        .length = 8,
-        .tx_buffer = tx,
-        .rx_buffer = rx,
-    };
+    spi_transaction_t transaction = {.length = 8,
+                                     .tx_buffer = tx,
+                                     .rx_buffer = rx,};
 
     const esp_err_t ret = spi_transfer(dev, &transaction);
     if (ret != ESP_OK) {
@@ -316,8 +307,8 @@ esp_err_t cc2500_send_strobe(cc2500_t* dev, uint8_t strobe, uint8_t* status) {
     return ESP_OK;
 }
 
-
-esp_err_t cc2500_read_patable_single(cc2500_t* dev, uint8_t* status, uint8_t* values, const size_t len) {
+esp_err_t cc2500_read_patable_single(cc2500_t *dev, uint8_t *status, uint8_t *values, const size_t len)
+{
     uint8_t regs[len];
 
     memset(regs, CC2500_PATABLE_ADDR, sizeof(regs));
@@ -327,15 +318,15 @@ esp_err_t cc2500_read_patable_single(cc2500_t* dev, uint8_t* status, uint8_t* va
     return ret;
 }
 
-
-esp_err_t cc2500_read_patable_burst(cc2500_t* dev, uint8_t* status, uint8_t* values, const size_t len) {
+esp_err_t cc2500_read_patable_burst(cc2500_t *dev, uint8_t *status, uint8_t *values, const size_t len)
+{
     const esp_err_t ret = cc2500_read_regs_burst(dev, CC2500_PATABLE_ADDR, status, values, len);
 
     return ret;
 }
 
-
-esp_err_t cc2500_write_patable_single(cc2500_t* dev, uint8_t* status, const uint8_t* values, const size_t len) {
+esp_err_t cc2500_write_patable_single(cc2500_t *dev, uint8_t *status, const uint8_t *values, const size_t len)
+{
     uint8_t regs[len];
 
     memset(regs, CC2500_PATABLE_ADDR, sizeof(regs));
@@ -345,14 +336,15 @@ esp_err_t cc2500_write_patable_single(cc2500_t* dev, uint8_t* status, const uint
     return ret;
 }
 
-
-esp_err_t cc2500_write_patable_burst(cc2500_t* dev, uint8_t* status, const uint8_t* values, const size_t len) {
+esp_err_t cc2500_write_patable_burst(cc2500_t *dev, uint8_t *status, const uint8_t *values, const size_t len)
+{
     const esp_err_t ret = cc2500_write_regs_burst(dev, CC2500_PATABLE_ADDR, status, values, len);
 
     return ret;
 }
 
-esp_err_t cc2500_read_fifo_single(cc2500_t* dev, uint8_t* status, uint8_t* values, const size_t len) {
+esp_err_t cc2500_read_fifo_single(cc2500_t *dev, uint8_t *status, uint8_t *values, const size_t len)
+{
     uint8_t regs[len];
 
     memset(regs, CC2500_FIFO_ADDR, sizeof(regs));
@@ -362,15 +354,15 @@ esp_err_t cc2500_read_fifo_single(cc2500_t* dev, uint8_t* status, uint8_t* value
     return ret;
 }
 
-
-esp_err_t cc2500_read_fifo_burst(cc2500_t* dev, uint8_t* status, uint8_t* values, const size_t len) {
+esp_err_t cc2500_read_fifo_burst(cc2500_t *dev, uint8_t *status, uint8_t *values, const size_t len)
+{
     const esp_err_t ret = cc2500_read_regs_burst(dev, CC2500_FIFO_ADDR, status, values, len);
 
     return ret;
 }
 
-
-esp_err_t cc2500_write_fifo_single(cc2500_t* dev, uint8_t* status, const uint8_t* values, const size_t len) {
+esp_err_t cc2500_write_fifo_single(cc2500_t *dev, uint8_t *status, const uint8_t *values, const size_t len)
+{
     uint8_t regs[len];
 
     memset(regs, CC2500_FIFO_ADDR, sizeof(regs));
@@ -380,21 +372,21 @@ esp_err_t cc2500_write_fifo_single(cc2500_t* dev, uint8_t* status, const uint8_t
     return ret;
 }
 
-
-esp_err_t cc2500_write_fifo_burst(cc2500_t* dev, uint8_t* status, const uint8_t* values, const size_t len) {
+esp_err_t cc2500_write_fifo_burst(cc2500_t *dev, uint8_t *status, const uint8_t *values, const size_t len)
+{
     const esp_err_t ret = cc2500_write_regs_burst(dev, CC2500_FIFO_ADDR, status, values, len);
 
     return ret;
 }
 
-
-esp_err_t cc2500_reset(cc2500_t* dev) {
+esp_err_t cc2500_reset(cc2500_t *dev)
+{
     // Datasheet chapter 19.1.2 Manual Reset.
     if (!dev || !dev->handle) {
         return ESP_ERR_INVALID_ARG;
     }
 
-    esp_err_t ret = gpio_set_level(dev->bus->sclk_pin, LOGIC_LOW);
+    esp_err_t ret = gpio_set_level(dev->bus->sclk_pin, LOGIC_HIGH);
     if (ret != ESP_OK) {
         return ret;
     }
@@ -441,23 +433,32 @@ esp_err_t cc2500_reset(cc2500_t* dev) {
         return ret;
     }
 
+    ret = cs_high(dev);
+    if (ret != ESP_OK) {
+        return ret;
+    }
+
     return ESP_OK;
 }
 
+// esp_err_t cc2500_program_d_rate(cc2500_t *dev, const uint32_t rate)
+// {
+//     uint8_t
+//     return ESP_OK;
+// }
 
-static esp_err_t cc2500_bus_init(cc2500_bus_t* bus) {
+static esp_err_t cc2500_bus_init(cc2500_bus_t *bus)
+{
     if (!bus) {
         return ESP_ERR_INVALID_ARG;
     }
 
-    spi_bus_config_t buscfg = {
-        .sclk_io_num = bus->sclk_pin,
-        .mosi_io_num = bus->mosi_pin,
-        .miso_io_num = bus->miso_pin,
-        // Not using WP and HD or Quad SPI, set to -1.
-        .quadwp_io_num = -1,
-        .quadhd_io_num = -1,
-    };
+    spi_bus_config_t buscfg = {.sclk_io_num = bus->sclk_pin,
+                               .mosi_io_num = bus->mosi_pin,
+                               .miso_io_num = bus->miso_pin,
+                               // Not using WP and HD or Quad SPI, set to -1.
+                               .quadwp_io_num = -1,
+                               .quadhd_io_num = -1,};
 
     const esp_err_t ret = spi_bus_initialize(bus->host, &buscfg, SPI_DMA_CH_AUTO);
     if (ret != ESP_OK) {
@@ -467,17 +468,13 @@ static esp_err_t cc2500_bus_init(cc2500_bus_t* bus) {
     bus->initialised = true;
 
     ESP_LOGI(
-        TAG,
-        "SPI bus initialized on pins clk: %d, mosi: %d, miso: %d. On host %d",
-        bus->sclk_pin,
-        bus->mosi_pin,
-        bus->miso_pin,
-        bus->host);
+            TAG, "SPI bus initialized on pins clk: %d, mosi: %d, miso: %d. On host " "%d", bus->sclk_pin, bus->mosi_pin,
+            bus->miso_pin, bus->host);
     return ESP_OK;
 }
 
-
-esp_err_t cc2500_init(cc2500_t* dev) {
+esp_err_t cc2500_init(cc2500_t *dev)
+{
     if (!dev || !dev->bus) {
         return ESP_ERR_INVALID_ARG;
     }
@@ -499,14 +496,12 @@ esp_err_t cc2500_init(cc2500_t* dev) {
         return ret;
     }
 
-    spi_device_interface_config_t devcfg = {
-        .clock_speed_hz = dev->clock_speed_hz,
-        .queue_size = 1,
-        .mode = 0,
-        // Manual chip select control -> datasheet chapter 10
-        .spics_io_num = -1,
-        .flags = SPI_DEVICE_NO_DUMMY
-    };
+    spi_device_interface_config_t devcfg = {.clock_speed_hz = dev->clock_speed_hz,
+                                            .queue_size = 1,
+                                            .mode = 0,
+                                            // Manual chip select control -> datasheet chapter 10
+                                            .spics_io_num = -1,
+                                            .flags = SPI_DEVICE_NO_DUMMY};
 
     ret = spi_bus_add_device(dev->bus->host, &devcfg, &dev->handle);
     if (ret != ESP_OK) {
@@ -519,10 +514,9 @@ esp_err_t cc2500_init(cc2500_t* dev) {
         return ret;
     }
     if (partNumber != CC2500_PART_NUMBER) {
-        ESP_LOGE(TAG,
-                 "Did not get correct Partnum, expected 0x80, got: 0x%02X.\nIs the "
-                 "chip properly connected?",
-                 partNumber);
+        ESP_LOGE(
+                TAG, "Did not get correct Partnum, expected 0x80, got: 0x%02X.\nIs " "the " "chip properly connected?",
+                partNumber);
         return ESP_ERR_INVALID_VERSION;
     }
 
@@ -532,15 +526,12 @@ esp_err_t cc2500_init(cc2500_t* dev) {
         dev->bus->device_count++;
     }
 
-    ESP_LOGI(TAG,
-             "Attached CC2500 on host %d, CS pin %d",
-             dev->bus->host,
-             dev->cs_pin);
+    ESP_LOGI(TAG, "Attached CC2500 on host %d, CS pin %d", dev->bus->host, dev->cs_pin);
     return ESP_OK;
 }
 
-
-esp_err_t cc2500_deinit(cc2500_t* dev) {
+esp_err_t cc2500_deinit(cc2500_t *dev)
+{
     if (!dev || !dev->handle) {
         return ESP_ERR_INVALID_ARG;
     }
@@ -556,8 +547,8 @@ esp_err_t cc2500_deinit(cc2500_t* dev) {
     return ret;
 }
 
-
-esp_err_t cc2500_bus_deinit(cc2500_bus_t* bus) {
+esp_err_t cc2500_bus_deinit(cc2500_bus_t *bus)
+{
     if (!bus) {
         return ESP_ERR_INVALID_ARG;
     }
@@ -572,16 +563,16 @@ esp_err_t cc2500_bus_deinit(cc2500_bus_t* bus) {
     return ret;
 }
 
+void app_main(void)
+{
+    cc2500_bus_t bus1 = {.host = SPI2_HOST,
+                         .sclk_pin = 6,
+                         .mosi_pin = 7,
+                         .miso_pin = 2};
 
-void app_main(void) {
-    cc2500_bus_t bus1 = {
-        .host = SPI2_HOST,
-        .sclk_pin = 6,
-        .mosi_pin = 7,
-        .miso_pin = 2
-    };
-
-    cc2500_t dev1 = {.bus = &bus1, .cs_pin = 10, .clock_speed_hz = 5000000};
+    cc2500_t dev1 = {.bus = &bus1,
+                     .cs_pin = 10,
+                     .clock_speed_hz = 5000000};
 
     cc2500_bus_init(&bus1);
     cc2500_init(&dev1);
@@ -589,10 +580,10 @@ void app_main(void) {
     ESP_ERROR_CHECK(cc2500_reset(&dev1));
 
     // uint8_t value;
-    // ESP_ERROR_CHECK(cc2500_read_reg(&dev1, CC2500_REG_PKTCTRL1, NULL, &value));
-    // ESP_LOGI(TAG, "Packet Control 1: %d", value);
+    // ESP_ERROR_CHECK(cc2500_read_reg(&dev1, CC2500_REG_PKTCTRL1, NULL,
+    // &value)); ESP_LOGI(TAG, "Packet Control 1: %d", value);
 
-    ESP_ERROR_CHECK(cc2500_write_reg(&dev1, CC2500_REG_FSCTRL1, NULL, 0x09));
+    // ESP_ERROR_CHECK(cc2500_write_reg(&dev1, CC2500_REG_FSCTRL1, NULL, 0x09));
     // ESP_ERROR_CHECK(cc2500_write_reg(&dev1, CC2500_REG_FREQ2, NULL, 0x5D));
     // ESP_ERROR_CHECK(cc2500_write_reg(&dev1, CC2500_REG_FREQ1, NULL, 0x93));
     // ESP_ERROR_CHECK(cc2500_write_reg(&dev1, CC2500_REG_FREQ0, NULL, 0xB1));
@@ -605,9 +596,10 @@ void app_main(void) {
     // ESP_ERROR_CHECK(cc2500_write_reg(&dev1, CC2500_REG_MCSM0, NULL, 0x18));
     // ESP_ERROR_CHECK(cc2500_write_reg(&dev1, CC2500_REG_FOCCFG, NULL, 0x1D));
     // ESP_ERROR_CHECK(cc2500_write_reg(&dev1, CC2500_REG_BSCFG, NULL, 0x1C));
-    // ESP_ERROR_CHECK(cc2500_write_reg(&dev1, CC2500_REG_AGCCTRL2, NULL, 0xC7));
-    // ESP_ERROR_CHECK(cc2500_write_reg(&dev1, CC2500_REG_AGCCTRL1, NULL, 0x00));
-    // ESP_ERROR_CHECK(cc2500_write_reg(&dev1, CC2500_REG_AGCCTRL0, NULL, 0xB2));
+    // ESP_ERROR_CHECK(cc2500_write_reg(&dev1, CC2500_REG_AGCCTRL2, NULL,
+    // 0xC7)); ESP_ERROR_CHECK(cc2500_write_reg(&dev1, CC2500_REG_AGCCTRL1,
+    // NULL, 0x00)); ESP_ERROR_CHECK(cc2500_write_reg(&dev1,
+    // CC2500_REG_AGCCTRL0, NULL, 0xB2));
     // ESP_ERROR_CHECK(cc2500_write_reg(&dev1, CC2500_REG_FSCAL3, NULL, 0xEA));
     // ESP_ERROR_CHECK(cc2500_write_reg(&dev1, CC2500_REG_FSCAL2, NULL, 0x0A));
     // ESP_ERROR_CHECK(cc2500_write_reg(&dev1, CC2500_REG_FSCAL1, NULL, 0x00));
