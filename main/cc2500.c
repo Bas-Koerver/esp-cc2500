@@ -4,8 +4,11 @@
 #include "cc2500_reg.h"
 #include "cc2500_strobe.h"
 
+#include "sdkconfig.h"
+
 #include <esp_log.h>
 #include <esp_timer.h>
+#include <math.h>
 #include <stdio.h>
 #include <freertos/FreeRTOS.h>
 
@@ -441,11 +444,21 @@ esp_err_t cc2500_reset(cc2500_t *dev)
     return ESP_OK;
 }
 
-// esp_err_t cc2500_program_d_rate(cc2500_t *dev, const uint32_t rate)
-// {
-//     uint8_t
-//     return ESP_OK;
-// }
+esp_err_t cc2500_program_d_rate(cc2500_t *dev, const uint32_t rate)
+{
+    uint8_t drate_e = floor(log2(rate << 20U / CONFIG_CC2500_CRYSTAL_FREQ));;
+    uint8_t drate_m = (uint8_t)round((double)(rate << 28U) / (CONFIG_CC2500_CRYSTAL_FREQ << drate_e) - 256);
+
+    // TODO: write registers
+
+    uint8_t actual_d_rate = ((256U + drate_m) << drate_e) * CONFIG_CC2500_CRYSTAL_FREQ / (1U << 28U);
+
+    ESP_LOGI(TAG, "Data rate is set to %d, requested rate was: %d", actual_d_rate, rate);
+
+    return ESP_OK;
+}
+
+
 
 static esp_err_t cc2500_bus_init(cc2500_bus_t *bus)
 {

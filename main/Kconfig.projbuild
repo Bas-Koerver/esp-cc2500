@@ -48,5 +48,18 @@ menu "CC2500 Configuration"
 		help
 			Clock frequency for the SPI communication with the CC2500.
 
+    choice CC2500_CRYSTAL_FREQ
+        prompt "Frequency of the crystal oscillator in MHz"
+
+        config CC2500_FREQ_26
+            bool "26 MHz"
+        config CC2500_FREQ_27
+            bool "27 MHz"
+    endchoice
+
+    config CC2500_CRYSTAL_FREQ
+        int
+        default 26 if CC2500_FREQ_26
+        default 27 if CC2500_FREQ_27
 
     endmenu
